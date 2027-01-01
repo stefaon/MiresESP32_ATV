@@ -3,7 +3,7 @@
 Ce générateur de mires est basé sur un ESP32 DEVKIT V1.
 Le modèle que j’utilise est un ELEGOO ESP32-WROOM-32.
 
-![Exemple_FUBK](images/Exemple_FUBK.jpg)
+![Exemple_FUBK](pictures/Exemple_FUBK.jpg)
 
 ## FONCTIONNALITE :
 
@@ -66,17 +66,17 @@ Voici la marche à suivre pour compiler et téléverser le programme sur la cart
 
 Schéma de principe sur ESP avec 30 et 38 broches :
 
-![Cablage_ESP32_DEVKIT_1_30_broches](images/Cablage_ESP32_DEVKIT_1_30_broches.jpg)
+![Cablage_ESP32_DEVKIT_1_30_broches](pictures/Cablage_ESP32_DEVKIT_1_30_broches.jpg)
 
-![Cablage_ESP32_DEVKIT_1_38_broches](images/Cablage_ESP32_DEVKIT_1_38_broches.jpg)
+![Cablage_ESP32_DEVKIT_1_38_broches](pictures/Cablage_ESP32_DEVKIT_1_38_broches.jpg)
 
 Montage sur plaque d’essai type veroboard : 
 
-![Veroboard_avec_composants](images/Veroboard_avec_composants.png)
+![Veroboard_avec_composants](pictures/Veroboard_avec_composants.png)
 
 Préparation de la plaque :
 
-![Veroboard_sans_composants](images/Veroboard_sans_composants.png)
+![Veroboard_sans_composants](pictures/Veroboard_sans_composants.png)
 
 ## UTILISATION :
 La mire et le son doivent se générer dès la connexion de l'ESP.
@@ -89,13 +89,13 @@ Pour le paramétrage, il est possible de le faire directement dans le fichier .i
 
 On lance le fichier HTML : 
 
-![MireHTML1](images/MireHTML1-1.png)
+![MireHTML1](pictures/MireHTML1.png)
 
 On connecte l’ESP32 :
 
-![MireHTML2](images/MireHTML2-1.png)
+![MireHTML2](pictures/MireHTML2.png)
 
 Puis on fait le changement et on clique sur envoyer et sauvegarder.
 
-![MireHTML3](images/MireHTML3-1.png)
+![MireHTML3](pictures/MireHTML3.png)
 
