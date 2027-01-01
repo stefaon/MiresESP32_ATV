@@ -1,7 +1,8 @@
 // =========================================================
 // === PARAMETRES UTILISATEUR (A MODIFIER ICI) ==============
 // =========================================================
-
+// 0. Numero de version affiche au demarrage :
+const char* FW_VERSION = "V1.0.0";
 // 1. Mire de demarrage (0 a 10) :
 // 0: Noir | 1: Blanc | 2: PM5544 (4:3) | 3: PM5644 (16:9)
 // 4: SMPTE | 5: EBU | 6: FuBK | 7: FuBK PALplus
@@ -76,6 +77,8 @@ bool textOsdMode = false;
 unsigned long lastAudioBtn = 0;
 const unsigned long DEBOUNCE_MS = 250;
 bool audioOsdVisible = false;
+unsigned long bootTime = 0;
+bool bootOsdVisible = true;
 
 int cwFreq = CW_TONE_FREQ;
 int cwWpm = CW_SPEED_WPM;
@@ -89,17 +92,18 @@ int morseIdx = 0;
 unsigned long morseTimer = 0;
 bool morseActive = false;
 
-const uint8_t C_BLACK   = 0x00;
-const uint8_t C_DKGRAY  = 0x05;
-const uint8_t C_GRAY    = 0x09;
+// Palette couleur PAL calibree (0xTeinteLuminosite)
+const uint8_t C_BLACK   = 0x01;
+const uint8_t C_DKGRAY  = 0x04;
+const uint8_t C_GRAY    = 0x08;
 const uint8_t C_LTGRAY  = 0x0C;
 const uint8_t C_WHITE   = 0x0F;
-const uint8_t C_YELLOW  = 0x1D;
-const uint8_t C_RED     = 0x4A;
-const uint8_t C_MAGENTA = 0x6A;
-const uint8_t C_BLUE    = 0x89;
-const uint8_t C_CYAN    = 0xAC;
-const uint8_t C_GREEN   = 0xCA;
+const uint8_t C_YELLOW  = 0x1A; // 167 deg (Jaune 75%)
+const uint8_t C_RED     = 0x35; // 103 deg (Rouge 75%)
+const uint8_t C_MAGENTA = 0x57; // 61 deg  (Magenta 75%)
+const uint8_t C_BLUE    = 0x84; // 347 deg (Bleu 75%)
+const uint8_t C_CYAN    = 0xA8; // 283 deg (Cyan 75%)
+const uint8_t C_GREEN   = 0xC6; // 241 deg (Vert 75%)
 
 struct MorseMap { char c; const char* code; };
 const MorseMap morseTable[] = {
@@ -264,72 +268,169 @@ void drawText(int x, int y, const char* s,
 }
 
 void drawGrid(int step, uint8_t bg, uint8_t fg, bool cr) {
+  uint8_t gCol = (fg == C_WHITE) ? 0x0D : fg;
   graphics.fillRect(0, 0, XRES, YRES, bg);
   for (int y = 0; y < YRES; y += step)
-    hLine(0, y, XRES, fg);
-  hLine(0, YRES - 1, XRES, fg);
+    hLine(0, y, XRES, gCol);
+  hLine(0, YRES - 1, XRES, gCol);
   for (int x = 0; x < XRES; x += step)
-    vLine(x, 0, YRES, fg);
-  vLine(XRES - 1, 0, YRES, fg);
+    graphics.fillRect(x, 0, 2, YRES, gCol);
+  graphics.fillRect(XRES - 2, 0, 2, YRES, gCol);
   if (cr) {
     hLine(0, YRES / 2, XRES, C_RED);
-    vLine(XRES / 2, 0, YRES, C_RED);
+    graphics.fillRect(XRES / 2, 0, 2, YRES, C_RED);
   }
 }
 
 void drawPM5544(bool wide169) {
-  drawGrid(21, C_GRAY, C_WHITE, false);
-  for (int x = 0; x < XRES; x += 21) {
-    uint8_t c = ((x / 21) % 2 == 0) ? C_WHITE : C_BLACK;
-    graphics.fillRect(x, 0, 21, 6, c);
-    graphics.fillRect(x, YRES - 6, 21, 6, c);
+  // 1. Grille de fond (16x12 carreaux de 21x20 px)
+  int stepX = 21, stepY = 20;
+  uint8_t gCol = 0x0D;
+  graphics.fillRect(0, 0, XRES, YRES, C_GRAY);
+  for (int y = 0; y < YRES; y += stepY)
+    hLine(0, y, XRES, gCol);
+  hLine(0, YRES - 1, XRES, gCol);
+  for (int x = 0; x < XRES; x += stepX)
+    graphics.fillRect(x, 0, 2, YRES, gCol);
+  graphics.fillRect(XRES - 2, 0, 2, YRES, gCol);
+
+  // 2. Creneaux N&B sur les 4 bords exterieurs
+  for (int x = 0; x < XRES; x += stepX) {
+    uint8_t c = ((x / stepX) % 2 == 0) ? C_WHITE : C_BLACK;
+    graphics.fillRect(x, 0, stepX, 7, c);
+    graphics.fillRect(x, YRES - 7, stepX, 7, c);
   }
-  for (int y = 0; y < YRES; y += 20) {
-    uint8_t c = ((y / 20) % 2 == 0) ? C_WHITE : C_BLACK;
-    graphics.fillRect(0, y, 7, 20, c);
-    graphics.fillRect(XRES - 7, y, 7, 20, c);
+  for (int y = 0; y < YRES; y += stepY) {
+    uint8_t c = ((y / stepY) % 2 == 0) ? C_WHITE : C_BLACK;
+    graphics.fillRect(0, y, 8, stepY, c);
+    graphics.fillRect(XRES - 8, y, 8, stepY, c);
   }
-  int cx = XRES / 2, cy = YRES / 2, r = 96;
-  float sc = wide169 ? 0.78f : 1.05f;
+
+  // 3. Bandes laterales couleur (angles du schema officiel)
+  // Gauche : 270 deg (vert-cyan) / 326 deg (bleu-violet)
+  //          90 deg (rose) / 146 deg (jaune-ocre)
+  graphics.fillRect(42, 20, 14, 100, 0xB8);
+  graphics.fillRect(56, 20, 14, 30, 0x78);
+  graphics.fillRect(42, 120, 14, 100, 0x48);
+  graphics.fillRect(56, 190, 14, 30, 0x28);
+
+  // Droite : 180 deg (vert olive) / 326 deg (bleu-violet)
+  //          0 deg (bleu-indigo) / 146 deg (jaune-ocre)
+  graphics.fillRect(280, 20, 14, 100, 0xB6);
+  graphics.fillRect(266, 20, 14, 30, 0x78);
+  graphics.fillRect(280, 120, 14, 100, 0x97);
+  graphics.fillRect(266, 190, 14, 30, 0x28);
+
+
+  // 4. Grand cercle central PM5544
+  int cx = XRES / 2, cy = YRES / 2, r = 104;
+  float sc = wide169 ? 0.71f : 0.94f;
   const uint8_t ebu[6] = {
     C_YELLOW, C_CYAN, C_GREEN, C_MAGENTA, C_RED, C_BLUE
   };
+  const uint8_t grays[6] = {
+    0x00, 0x03, 0x06, 0x09, 0x0B, 0x0D
+  };
+
   for (int y = cy - r; y <= cy + r; y++) {
+    if (y < 0 || y >= YRES) continue;
     int dy = y - cy;
     int hw = (int)(sqrt((float)(r * r - dy * dy)) * sc);
     int x0 = max(0, cx - hw);
     int x1 = min(XRES - 1, cx + hw);
     int sp = x1 - x0 + 1;
-    if (y < cy - 52) {
+
+    if (y < cy - 72) {
+      // Zone 1 : Blanc avec encoche noire centree
       hLine(x0, y, sp, C_WHITE);
-      int bw = (int)(28 * sc);
-      hLine(cx - bw, y, bw * 2, C_BLACK);
-    } else if (y < cy - 22) {
-      for (int i = 0; i < 6; i++)
-        hLine(x0 + (i * sp) / 6, y, sp / 6 + 1, ebu[i]);
-    } else if (y < cy + 8) {
-      for (int i = 0; i < 12; i++)
-        hLine(x0 + (i * sp) / 12, y, sp / 12 + 1,
-              (i % 2 == 0) ? C_WHITE : C_BLACK);
-    } else if (y < cy + 36) {
-      for (int i = 0; i < 6; i++)
-        hLine(x0 + (i * sp) / 6, y, sp / 6 + 1,
-              (uint8_t)((i * 15) / 5));
-    } else if (y < cy + 62) {
-      hLine(x0, y, sp, C_YELLOW);
-      int rw = (int)(18 * sc);
-      hLine(cx - rw, y, rw * 2, C_RED);
-    } else {
+      if (y >= cy - 92 && y < cy - 76) {
+        int nw = (int)(32 * sc);
+        hLine(cx - nw, y, nw * 2, C_BLACK);
+      }
+    } else if (y < cy - 58) {
+      // Zone 2 : Blanc + epaulements noirs + trait
+      hLine(x0, y, sp, C_WHITE);
+      int ew = (int)(54 * sc);
+      if (x0 < cx - ew)
+        hLine(x0, y, (cx - ew) - x0, C_BLACK);
+      if (x1 > cx + ew)
+        hLine(cx + ew, y, x1 - (cx + ew) + 1, C_BLACK);
+      int tx = cx - (int)(44 * sc);
+      if (tx >= x0) graphics.fillRect(tx, y, 2, 1, C_BLACK);
+    } else if (y < cy - 42) {
+      // Zone 3 : Creneaux gris clair / noir
+      for (int i = 0; i < 11; i++) {
+        int bx0 = x0 + (i * sp) / 11;
+        int bx1 = x0 + ((i + 1) * sp) / 11;
+        uint8_t cc = (i % 2 == 0) ? C_LTGRAY : C_BLACK;
+        hLine(bx0, y, bx1 - bx0, cc);
+      }
+    } else if (y < cy - 10) {
+      // Zone 4 : 6 barres couleur EBU
+      for (int i = 0; i < 6; i++) {
+        int bx0 = x0 + (i * sp) / 6;
+        int bx1 = x0 + ((i + 1) * sp) / 6;
+        hLine(bx0, y, bx1 - bx0, ebu[i]);
+      }
+    } else if (y < cy + 12) {
+      // Zone 5 : Bande noire + croix centrale blanche
       hLine(x0, y, sp, C_BLACK);
-      int ww = (int)(24 * sc);
-      hLine(cx - ww, y, ww * 2, C_WHITE);
+      if (y >= cy - 1 && y <= cy) {
+        hLine(x0, y, sp, C_WHITE);
+      } else {
+        for (int gx = cx - 90; gx <= cx + 90; gx += 18) {
+          if (gx >= x0 && gx <= x1)
+            graphics.fillRect(gx, y, 2, 1, C_WHITE);
+        }
+      }
+    } else if (y < cy + 44) {
+      // Zone 6 : Multiburst 4 frequences sur fond noir
+      hLine(x0, y, sp, C_BLACK);
+      int mw = (int)(84 * sc);
+      int mx0 = cx - mw, mspan = mw * 2;
+      for (int x = 0; x < mspan; x++) {
+        int step = (x < mspan / 4) ? 3 :
+                   (x < mspan / 2) ? 2 : 1;
+        uint8_t mc = ((x / step) % 2 == 0)
+                     ? C_WHITE : C_BLACK;
+        graphics.fillRect(mx0 + x, y, 1, 1, mc);
+      }
+    } else if (y < cy + 62) {
+      // Zone 7 : Escalier 6 niveaux de gris
+      hLine(x0, y, sp, C_WHITE);
+      int gw = (int)(72 * sc);
+      int gx0 = cx - gw, gspan = gw * 2;
+      for (int i = 0; i < 6; i++) {
+        int bx0 = gx0 + (i * gspan) / 6;
+        int bx1 = gx0 + ((i + 1) * gspan) / 6;
+        hLine(bx0, y, bx1 - bx0, grays[i]);
+      }
+    } else if (y < cy + 82) {
+      // Zone 8 : Barre noire sur blanc + repere gauche
+      hLine(x0, y, sp, C_WHITE);
+      if (y >= cy + 66 && y < cy + 78) {
+        int bw = (int)(54 * sc);
+        hLine(cx - bw, y, bw * 2, C_BLACK);
+        int rx = cx - (int)(46 * sc);
+        graphics.fillRect(rx, y, 2, 1, C_WHITE);
+      }
+    } else {
+      // Zone 9 : Bas du cercle Jaune + carre Rouge centre
+      hLine(x0, y, sp, C_YELLOW);
+      int rw = (int)(12 * sc);
+      hLine(cx - rw, y, rw * 2, C_RED);
     }
-    hLine(x0, y, 2, C_WHITE);
-    hLine(x1 - 1, y, 2, C_WHITE);
+
+    // Double barre verticale blanche au centre (zones 4-6)
+    if (y >= cy - 26 && y <= cy + 44) {
+      hLine(cx - 5, y, 4, C_BLACK);
+      hLine(cx + 2, y, 4, C_BLACK);
+      hLine(cx - 1, y, 2, C_WHITE);
+    }
   }
-  graphics.fillRect(cx - 24, cy - 1, 49, 3, C_WHITE);
-  graphics.fillRect(cx - 1, cy - 22, 3, 45, C_WHITE);
 }
+
+
 void drawSMPTE() {
   const uint8_t topC[7] = {
     C_LTGRAY, C_YELLOW, C_CYAN, C_GREEN,
@@ -339,18 +440,33 @@ void drawSMPTE() {
     C_BLUE, C_BLACK, C_MAGENTA, C_BLACK,
     C_CYAN, C_BLACK, C_LTGRAY
   };
-  int tH = (YRES * 2) / 3, mH = tH + (YRES / 12);
+
+  int tH = 160;
+  int mH = 180;
+  int bH = YRES - mH;
+
   for (int i = 0; i < 7; i++) {
     int x0 = (i * XRES) / 7;
     int w = ((i + 1) * XRES) / 7 - x0;
     graphics.fillRect(x0, 0, w, tH, topC[i]);
     graphics.fillRect(x0, tH, w, mH - tH, midC[i]);
   }
-  int bH = YRES - mH;
-  graphics.fillRect(0, mH, XRES / 4, bH, C_DKGRAY);
-  graphics.fillRect(XRES / 4, mH, XRES / 4, bH, C_WHITE);
-  graphics.fillRect(XRES / 2, mH, XRES / 4, bH, C_GRAY);
-  graphics.fillRect((XRES * 3) / 4, mH, XRES / 4, bH, C_BLACK);
+
+  // 1. Trois blocs gauche (0 a 174 px = sur barre Vert)
+  graphics.fillRect(0, mH, 58, bH, 0xA1);      // -I bleu-vert
+  graphics.fillRect(58, mH, 58, bH, C_WHITE);  // Blanc 100%
+  graphics.fillRect(116, mH, 58, bH, 0x62);    // +Q mauve
+
+  // 2. Fond Noir (0%) de 174 a 240 px
+  graphics.fillRect(174, mH, 66, bH, 0x01);
+
+  // 3. PLUGE sous barre Rouge (240 a 288 px = 3x16 px)
+  graphics.fillRect(240, mH, 16, bH, 0x00);    // Infra-noir
+  graphics.fillRect(256, mH, 16, bH, 0x01);    // Noir (0%)
+  graphics.fillRect(272, mH, 16, bH, 0x03);    // Noir (+4%)
+
+  // 4. Noir (0%) sous barre Blanc 75% (288 a 336 px)
+  graphics.fillRect(288, mH, 48, bH, 0x01);
 }
 
 void drawEBU() {
@@ -366,33 +482,112 @@ void drawEBU() {
 }
 
 void drawFuBK(bool palPlus) {
-  drawGrid(21, C_GRAY, C_WHITE, true);
-  const uint8_t cols[8] = {
-    C_WHITE, C_YELLOW, C_CYAN, C_GREEN,
+  // 1. Grille anti cross-color (traits 2px, blanc 0x0D)
+  int stepX = 21, stepY = 17;
+  uint8_t gridCol = 0x0D;
+  graphics.fillRect(0, 0, XRES, YRES, C_DKGRAY);
+  for (int y = 2; y < YRES; y += stepY)
+    hLine(0, y, XRES, gridCol);
+  for (int x = 10; x < XRES; x += stepX)
+    graphics.fillRect(x, 0, 2, YRES, gridCol);
+
+  // Coordonnees du bloc central (10x10 carreaux)
+  int bx = 63, by = 36, bw = 210, bh = 170;
+  int cx = XRES / 2, cy = by + (bh / 2);
+
+  // Bande 1 : 8 barres EBU (y: 36 -> 84)
+  const uint8_t ebu[8] = {
+    C_LTGRAY, C_YELLOW, C_CYAN, C_GREEN,
     C_MAGENTA, C_RED, C_BLUE, C_BLACK
   };
   for (int i = 0; i < 8; i++) {
-    int x0 = 42 + (i * (XRES - 84)) / 8;
-    int w = 42 + ((i + 1) * (XRES - 84)) / 8 - x0;
-    graphics.fillRect(x0, 16, w, 32, cols[i]);
+    int x0 = bx + (i * bw) / 8;
+    int x1 = bx + ((i + 1) * bw) / 8;
+    graphics.fillRect(x0, by, x1 - x0, 48, ebu[i]);
   }
-  for (int i = 0; i < 16; i++) {
-    int x0 = 42 + (i * (XRES - 84)) / 16;
-    int w = 42 + ((i + 1) * (XRES - 84)) / 16 - x0;
-    graphics.fillRect(x0, YRES - 48, w, 32, (uint8_t)i);
+
+  // Bande 2 : Escalier 6 niveaux de gris (y: 84 -> 114)
+  const uint8_t grays[6] = {
+    0x00, 0x04, 0x07, 0x09, 0x0C, 0x0F
+  };
+  for (int i = 0; i < 6; i++) {
+    int x0 = bx + (i * bw) / 6;
+    int x1 = bx + ((i + 1) * bw) / 6;
+    graphics.fillRect(x0, by + 48, x1 - x0, 30, grays[i]);
   }
-  int cx = XRES / 2, cy = YRES / 2, r = 74;
-  float sc = palPlus ? 0.78f : 1.05f;
+
+  // Fond blanc pour bandes 3 et 4 (y: 114 -> 174)
+  graphics.fillRect(bx, by + 78, bw, 60, C_WHITE);
+
+  // Bande 3 : 2 blocs noirs centres (y: 120 -> 134)
+  graphics.fillRect(bx + 42, by + 84, 62, 14, C_BLACK);
+  graphics.fillRect(bx + 106, by + 84, 62, 14, C_BLACK);
+
+  // Bande 4 : Multiburst + bloc ocre (y: 138 -> 153)
+  int my = by + 102, mh = 15;
+  graphics.fillRect(bx + 20, my, 170, mh, C_GRAY);
+  for (int x = 0; x < 34; x++) {
+    uint8_t c = ((x / 3) % 2 == 0) ? C_WHITE : C_BLACK;
+    vLine(bx + 26 + x, my, mh, c);
+  }
+  for (int x = 0; x < 34; x++) {
+    uint8_t c = ((x / 2) % 2 == 0) ? C_WHITE : C_BLACK;
+    vLine(bx + 64 + x, my, mh, c);
+  }
+  for (int x = 0; x < 34; x++) {
+    uint8_t c = (x % 2 == 0) ? C_WHITE : C_BLACK;
+    vLine(bx + 108 + x, my, mh, c);
+  }
+  // Bloc jaune-ocre a droite du multiburst
+  graphics.fillRect(bx + 144, my, 40, mh, 0x2B);
+
+  // Petit triangle noir sous le centre (y: 153 -> 172)
+  for (int dy = 0; dy < 16; dy++) {
+    int tw = max(1, (16 - dy) / 3);
+    hLine(cx, my + mh + dy, tw, C_BLACK);
+  }
+
+    // Bande 5 : Degrades R/B et trames (y: 174 -> 206)
+  int b5y = by + 138, b5h = 32;
+  int gradW = 136;
+  for (int x = 0; x < gradW; x++) {
+    uint8_t lum = 9 - ((x * 9) / gradW);
+    uint8_t colTop = (lum > 1) ? (0x40 | lum) : C_BLACK;
+    uint8_t colBot = (lum > 1) ? (0x80 | lum) : C_BLACK;
+    vLine(bx + x, b5y, b5h / 2, colTop);
+    vLine(bx + x, b5y + b5h / 2, b5h / 2, colBot);
+  }
+  // Trames fines a droite de la bande 5
+  int trX = bx + gradW, trW = bw - gradW;
+  for (int y = 0; y < b5h; y++) {
+    uint8_t c1 = (y % 2 == 0) ? C_GRAY : C_DKGRAY;
+    uint8_t c2 = (y % 2 == 0) ? 0x88 : C_GRAY;
+    hLine(trX, b5y + y, trW / 2, c1);
+    hLine(trX + trW / 2, b5y + y, trW / 2, c2);
+  }
+
+  // Croix centrale blanche
+  hLine(bx, by + 76, bw, C_WHITE);
+  vLine(cx, by + 48, 90, C_WHITE);
+
+  // Grand cercle blanc par-dessus le tout
+  int r = 108;
+  float sc = palPlus ? 0.71f : 0.94f;
   for (int y = cy - r; y <= cy + r; y++) {
+    if (y < 0 || y >= YRES) continue;
     int dy = y - cy;
     int hw = (int)(sqrt((float)(r * r - dy * dy)) * sc);
     hLine(cx - hw, y, 2, C_WHITE);
     hLine(cx + hw - 1, y, 2, C_WHITE);
   }
-  if (palPlus) {
-    graphics.fillRect(8, 56, 20, YRES - 112, C_BLACK);
-    graphics.fillRect(XRES - 28, 56, 20, YRES - 112, C_BLACK);
-  }
+
+  // Repères latéraux si mode FuBK PALplus (16:9)
+  //if (palPlus) {
+  //  graphics.fillRect(0, 36, 21, 170, C_BLACK);
+  //  graphics.fillRect(XRES - 21, 36, 21, 170, C_BLACK);
+  //  hLine(0, YRES / 2, 21, C_WHITE);
+  //  hLine(XRES - 21, YRES / 2, 21, C_WHITE);
+  //}
 }
 
 void drawDots(uint8_t bg, uint8_t dot) {
@@ -566,7 +761,7 @@ void handleSerial() {
 
 void setup() {
   Serial.begin(115200);
-
+  Serial.println(FW_VERSION);
   preferences.begin("atv_gen", false);
   String saved = preferences.getString(
     "text", DEFAULT_TEXT);
@@ -613,6 +808,8 @@ void setup() {
 
   buildMorseSequence();
   applyAudioMode();
+  bootTime = millis();
+  bootOsdVisible = true;
   needRedraw = true;
 }
 
@@ -620,7 +817,10 @@ void loop() {
   handleSerial();
   handleButtons();
   handleMorseCW();
-
+  if (bootOsdVisible && (millis() - bootTime >= 4500)) {
+    bootOsdVisible = false;
+    needRedraw = true;
+  }
   if (needRedraw) {
     graphics.begin(0);
     switch (currentMire) {
@@ -637,7 +837,11 @@ void loop() {
       case 10: drawGrayRamp(); break;
     }
     drawOverlayText();
-
+    if (bootOsdVisible) {
+      int vw = (strlen(FW_VERSION) * 8) + 8;
+      graphics.fillRect(24, 20, vw, 14, C_BLUE);
+      drawText(28, 23, FW_VERSION, C_WHITE, 1);
+    }
     if (mireOsdVisible) {
       graphics.fillRect(10, 218, 130, 14, C_BLUE);
       if (textOsdMode) {
@@ -649,7 +853,6 @@ void loop() {
                  C_WHITE, 1);
       }
     }
-
     if (audioOsdVisible) {
       graphics.fillRect(190, 218, 136, 14, C_BLUE);
       drawText(194, 221, audioNames[currentAudioMode],
