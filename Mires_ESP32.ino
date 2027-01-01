@@ -2,7 +2,7 @@
 // === PARAMETRES UTILISATEUR (A MODIFIER ICI) ==============
 // =========================================================
 // 0. Numero de version affiche au demarrage :
-const char* FW_VERSION = "V1.0.0";
+const char* FW_VERSION = "V1.0.1";
 // 1. Mire de demarrage (0 a 10) :
 // 0: Noir | 1: Blanc | 2: PM5544 (4:3) | 3: PM5644 (16:9)
 // 4: SMPTE | 5: EBU | 6: FuBK | 7: FuBK PALplus
@@ -547,21 +547,21 @@ void drawFuBK(bool palPlus) {
     hLine(cx, my + mh + dy, tw, C_BLACK);
   }
 
-    // Bande 5 : Degrades R/B et trames (y: 174 -> 206)
+  // Bande 5 : Degrades Rouge/Bleu et trames
   int b5y = by + 138, b5h = 32;
   int gradW = 136;
   for (int x = 0; x < gradW; x++) {
-    uint8_t lum = 9 - ((x * 9) / gradW);
-    uint8_t colTop = (lum > 1) ? (0x40 | lum) : C_BLACK;
+    uint8_t lum = 12 - ((x * 12) / gradW);
+    uint8_t colTop = (lum > 1) ? (0x30 | lum) : C_BLACK;
     uint8_t colBot = (lum > 1) ? (0x80 | lum) : C_BLACK;
     vLine(bx + x, b5y, b5h / 2, colTop);
     vLine(bx + x, b5y + b5h / 2, b5h / 2, colBot);
   }
-  // Trames fines a droite de la bande 5
+  // Deux carres de lignes alternees a droite
   int trX = bx + gradW, trW = bw - gradW;
   for (int y = 0; y < b5h; y++) {
-    uint8_t c1 = (y % 2 == 0) ? C_GRAY : C_DKGRAY;
-    uint8_t c2 = (y % 2 == 0) ? 0x88 : C_GRAY;
+    uint8_t c1 = (y % 2 == 0) ? 0x35 : C_GRAY;
+    uint8_t c2 = (y % 2 == 0) ? 0x85 : C_GRAY;
     hLine(trX, b5y + y, trW / 2, c1);
     hLine(trX + trW / 2, b5y + y, trW / 2, c2);
   }
