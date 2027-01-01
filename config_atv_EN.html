@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>ATV ESP32 Test cards Configurator</title>
+<style>
+  body { font-family: sans-serif; max-width: 460px;
+         margin: 20px auto; background: #1e1e1e;
+         color: #eee; padding: 15px; }
+  label { display: block; margin-top: 12px; }
+  input, select, button { width: 100%; padding: 8px;
+         margin-top: 4px; box-sizing: border-box; }
+  button { background: #0078d7; color: #fff;
+           border: none; cursor: pointer;
+           margin-top: 16px; font-weight: bold; }
+  #btnConn { background: #28a745; }
+</style>
+</head>
+<body>
+<h2>ATV ESP32 Test cards (USB)</h2>
+<button id="btnConn" onclick="connect()">
+  1. Connect ESP32 (USB)
+</button>
+
+<label>Actual Testcard :</label>
+<select id="mire">
+  <option value="0">0 - Black</option>
+  <option value="1">1 - White</option>
+  <option value="2" selected>2 - PM5544 (4:3)</option>
+  <option value="3">3 - PM5644 (16:9)</option>
+  <option value="4">4 - SMPTE</option>
+  <option value="5">5 - EBU</option>
+  <option value="6">6 - FuBK</option>
+  <option value="7">7 - FuBK PALplus</option>
+  <option value="8">8 - White dots</option>
+  <option value="9">9 - Black dots</option>
+  <option value="10">10 - Grey bars</option>
+</select>
+
+<label>Your texte :</label>
+<select id="ovl">
+  <option value="1">Visible (ON)</option>
+  <option value="0">Not Visible (OFF)</option>
+</select>
+
+<label>Texte (# = New Line) :</label>
+<input id="txt" value="F1UBL#JN08XS#144.750MHz">
+
+<label>Audio :</label>
+<select id="audio">
+  <option value="0">0 - Muted</option>
+  <option value="1" selected>1 - Morse CW</option>
+  <option value="2">2 - Tone 1</option>
+  <option value="3">3 - Tone 2</option>
+</select>
+
+<label>CW Freq. (Hz) :</label>
+<input id="cwf" type="number" value="800">
+
+<label>CW Speed (WPM) :</label>
+<input id="wpm" type="number" value="15">
+
+<label>Tone 1 (Hz) :</label>
+<input id="t1" type="number" value="1000">
+
+<label>Tone 2 (Hz) :</label>
+<input id="t2" type="number" value="750">
+
+<button onclick="sendAll()">
+  2. Send and Save
+</button>
+
+<script>
+let writer, reader, gotCfg = false;
+
+async function connect() {
+  const port = await navigator.serial.requestPort();
+  await port.open({ baudRate: 115200 });
+  writer = port.writable.getWriter();
+  gotCfg = false;
+  document.getElementById('btnConn').innerText =
+    "Setting reading...";
+  readLoop(port);
+  for (let i = 0; i < 8 && !gotCfg; i++) {
+    await new Promise(r => setTimeout(r, 400));
+    if (!gotCfg) await sendCmd("GET");
+  }
+  document.getElementById('btnConn').innerText =
+    gotCfg ? "ESP32 Connected (Setting is read)"
+           : "ESP32 Connected";
+}
+
+async function readLoop(port) {
+  const dec = new TextDecoderStream();
+  port.readable.pipeTo(dec.writable);
+  reader = dec.readable.getReader();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let lines = buf.split("\n");
+    buf = lines.pop();
+    for (let l of lines) {
+      l = l.trim();
+      if (l.startsWith("CFG:")) {
+        const p = l.substring(4).split("|");
+        if (p.length >= 8) {
+          gotCfg = true;
+          document.getElementById('mire').value = p[0];
+          document.getElementById('ovl').value = p[1];
+          document.getElementById('cwf').value = p[2];
+          document.getElementById('wpm').value = p[3];
+          document.getElementById('t1').value = p[4];
+          document.getElementById('t2').value = p[5];
+          document.getElementById('audio').value = p[6];
+          document.getElementById('txt').value = p[7];
+        }
+      }
+    }
+  }
+}
+
+async function sendCmd(cmd) {
+  if (!writer) return;
+  const enc = new TextEncoder();
+  await writer.write(enc.encode(cmd + "\n"));
+  await new Promise(r => setTimeout(r, 40));
+}
+
+async function sendAll() {
+  if (!writer) return alert("Connect ESP32 !");
+  await sendCmd("MIRE=" + document.getElementById('mire').value);
+  await sendCmd("OVL=" + document.getElementById('ovl').value);
+  await sendCmd("CWF=" + document.getElementById('cwf').value);
+  await sendCmd("WPM=" + document.getElementById('wpm').value);
+  await sendCmd("T1=" + document.getElementById('t1').value);
+  await sendCmd("T2=" + document.getElementById('t2').value);
+  await sendCmd("AUDIO=" + document.getElementById('audio').value);
+  await sendCmd("TXT=" + document.getElementById('txt').value);
+  alert("Parameter Saved on ESP32 !");
+}
+</script>
+
+</body>
+</html>
