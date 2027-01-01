@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Config Mire ATV ESP32</title>
+<style>
+  body { font-family: sans-serif; max-width: 460px;
+         margin: 20px auto; background: #1e1e1e;
+         color: #eee; padding: 15px; }
+  label { display: block; margin-top: 12px; }
+  input, select, button { width: 100%; padding: 8px;
+         margin-top: 4px; box-sizing: border-box; }
+  button { background: #0078d7; color: #fff;
+           border: none; cursor: pointer;
+           margin-top: 16px; font-weight: bold; }
+  #btnConn { background: #28a745; }
+</style>
+</head>
+<body>
+<h2>Générateur Mire ATV (USB)</h2>
+<button id="btnConn" onclick="connect()">
+  1. Connecter ESP32 (USB)
+</button>
+
+<label>Mire active :</label>
+<select id="mire">
+  <option value="0">0 - Écran noir</option>
+  <option value="1">1 - Écran blanc</option>
+  <option value="2" selected>2 - PM5544 (4:3)</option>
+  <option value="3">3 - PM5644 (16:9)</option>
+  <option value="4">4 - Barres SMPTE</option>
+  <option value="5">5 - Barres EBU</option>
+  <option value="6">6 - Telefunken FuBK</option>
+  <option value="7">7 - FuBK PALplus</option>
+  <option value="8">8 - Points blancs</option>
+  <option value="9">9 - Points noirs</option>
+  <option value="10">10 - Dégradé N&B</option>
+</select>
+
+<label>Texte en surimpression :</label>
+<select id="ovl">
+  <option value="1">Affiché (ON)</option>
+  <option value="0">Masqué (OFF)</option>
+</select>
+
+<label>Texte (# = saut de ligne) :</label>
+<input id="txt" value="F1UBL#JN08XS#144.750MHz">
+
+<label>Mode Audio :</label>
+<select id="audio">
+  <option value="0">0 - Muet</option>
+  <option value="1" selected>1 - Morse CW</option>
+  <option value="2">2 - Tonalité 1</option>
+  <option value="3">3 - Tonalité 2</option>
+</select>
+
+<label>Fréquence CW (Hz) :</label>
+<input id="cwf" type="number" value="800">
+
+<label>Vitesse CW (WPM) :</label>
+<input id="wpm" type="number" value="15">
+
+<label>Tonalité 1 (Hz) :</label>
+<input id="t1" type="number" value="1000">
+
+<label>Tonalité 2 (Hz) :</label>
+<input id="t2" type="number" value="750">
+
+<button onclick="sendAll()">
+  2. Envoyer et Sauvegarder
+</button>
+
+<script>
+let writer, reader, gotCfg = false;
+
+async function connect() {
+  const port = await navigator.serial.requestPort();
+  await port.open({ baudRate: 115200 });
+  writer = port.writable.getWriter();
+  gotCfg = false;
+  document.getElementById('btnConn').innerText =
+    "Lecture des réglages...";
+  readLoop(port);
+  for (let i = 0; i < 8 && !gotCfg; i++) {
+    await new Promise(r => setTimeout(r, 400));
+    if (!gotCfg) await sendCmd("GET");
+  }
+  document.getElementById('btnConn').innerText =
+    gotCfg ? "ESP32 Connecté (Réglages chargés)"
+           : "ESP32 Connecté";
+}
+
+async function readLoop(port) {
+  const dec = new TextDecoderStream();
+  port.readable.pipeTo(dec.writable);
+  reader = dec.readable.getReader();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += value;
+    let lines = buf.split("\n");
+    buf = lines.pop();
+    for (let l of lines) {
+      l = l.trim();
+      if (l.startsWith("CFG:")) {
+        const p = l.substring(4).split("|");
+        if (p.length >= 8) {
+          gotCfg = true;
+          document.getElementById('mire').value = p[0];
+          document.getElementById('ovl').value = p[1];
+          document.getElementById('cwf').value = p[2];
+          document.getElementById('wpm').value = p[3];
+          document.getElementById('t1').value = p[4];
+          document.getElementById('t2').value = p[5];
+          document.getElementById('audio').value = p[6];
+          document.getElementById('txt').value = p[7];
+        }
+      }
+    }
+  }
+}
+
+async function sendCmd(cmd) {
+  if (!writer) return;
+  const enc = new TextEncoder();
+  await writer.write(enc.encode(cmd + "\n"));
+  await new Promise(r => setTimeout(r, 40));
+}
+
+async function sendAll() {
+  if (!writer) return alert("Connectez l'ESP32 !");
+  await sendCmd("MIRE=" + document.getElementById('mire').value);
+  await sendCmd("OVL=" + document.getElementById('ovl').value);
+  await sendCmd("CWF=" + document.getElementById('cwf').value);
+  await sendCmd("WPM=" + document.getElementById('wpm').value);
+  await sendCmd("T1=" + document.getElementById('t1').value);
+  await sendCmd("T2=" + document.getElementById('t2').value);
+  await sendCmd("AUDIO=" + document.getElementById('audio').value);
+  await sendCmd("TXT=" + document.getElementById('txt').value);
+  alert("Paramètres enregistrés sur l'ESP32 !");
+}
+</script>
+
+</body>
+</html>
