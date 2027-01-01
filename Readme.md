@@ -15,8 +15,11 @@ Without any text :
 ## FUNCTIONALITY:
 
 Composite PAL Video Output: GPIO 25 (D25)
+
 Audio Output: GPIO 26 (D26) via a 10 kΩ / 1 kΩ voltage divider
+
 Button 1 (Test Patterns): between GPIO 18 (D18) and GND
+
 Button 2 (Audio): between GPIO 19 (D19) and GND
 
 Preferences are saved in Flash memory and can be updated via a local HTML page (via a USB connection).
