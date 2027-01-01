@@ -1,4 +1,4 @@
-# **Mire ESP32 ATV**
+# **ATV TestCards via ESP32**
 
 This test pattern generator is based on an ESP32 DEVKIT V1.
 The model I am using is an ELEGOO ESP32-WROOM-32.
