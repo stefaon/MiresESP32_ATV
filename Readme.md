@@ -3,7 +3,14 @@
 This test pattern generator is based on an ESP32 DEVKIT V1.
 The model I am using is an ELEGOO ESP32-WROOM-32.
 
-![Exemple_FUBK](pictures/Exemple_FUBK.jpg)
+With a text :
+
+![Exemple_1](pictures/Exemple_1.jpg)
+
+
+Without any text :
+
+![Exemple_2](pictures/Exemple_2.jpg)
 
 ## FUNCTIONALITY:
 
